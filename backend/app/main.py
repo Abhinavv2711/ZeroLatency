@@ -3,10 +3,12 @@
 import os
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Dict, List
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from . import qa, storage
 from .models import (
@@ -30,6 +32,10 @@ app.add_middleware(
 )
 
 storage.init_db()
+
+SCREENSHOTS_DIR = Path(__file__).resolve().parents[2] / "crawler" / "screenshots"
+SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/screenshots", StaticFiles(directory=str(SCREENSHOTS_DIR)), name="screenshots")
 
 
 def _normalize_bugs(raw_bugs: Any) -> List[Dict[str, Any]]:
@@ -104,10 +110,12 @@ def qa_run(payload: QARunRequest) -> QARunResponse:
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    routes, crawler_evidence = qa.call_crawler(payload.target_url)
-    bugs = qa.fuzz_routes(routes)
+    routes, crawler_bugs, crawler_evidence = qa.call_crawler(
+        payload.target_url, payload.risk_checklist
+    )
+    bugs = _normalize_bugs(crawler_bugs) if crawler_bugs else qa.fuzz_routes(routes)
     for bug in bugs:
-        bug["evidence_log"] = f"{bug['evidence_log']} {crawler_evidence}"
+        bug["evidence_log"] = f"{bug['evidence_log']} {crawler_evidence}".strip()
     checklist = session.get("risk_checklist", [])
     for risk in checklist:
         if risk.get("status") == "pending":
