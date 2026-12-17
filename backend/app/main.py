@@ -110,16 +110,19 @@ def qa_run(payload: QARunRequest) -> QARunResponse:
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    routes, crawler_bugs, crawler_evidence = qa.call_crawler(
+    routes, crawler_bugs, crawler_evidence, crawler_reachable = qa.call_crawler(
         payload.target_url, payload.risk_checklist
     )
-    bugs = _normalize_bugs(crawler_bugs) if crawler_bugs else qa.fuzz_routes(routes)
+    if crawler_reachable:
+        bugs = _normalize_bugs(crawler_bugs)
+    else:
+        bugs = qa.fuzz_routes(routes)
     for bug in bugs:
         bug["evidence_log"] = f"{bug['evidence_log']} {crawler_evidence}".strip()
     checklist = session.get("risk_checklist", [])
     for risk in checklist:
         if risk.get("status") == "pending":
-            risk["status"] = "failed"
+            risk["status"] = "passed" if (crawler_reachable and not bugs) else "failed"
 
     score = qa.score_after_qa(session.get("hardened_score", 0), bugs)
     storage.update_session(

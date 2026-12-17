@@ -67,7 +67,7 @@ def _fallback_bugs() -> List[Dict[str, Any]]:
 
 def call_crawler(
     target_url: str, risk_checklist: List[Any] | None = None
-) -> Tuple[List[str], List[Dict[str, Any]], str]:
+) -> Tuple[List[str], List[Dict[str, Any]], str, bool]:
     payload = json.dumps(
         {"target_url": target_url, "risk_checklist": risk_checklist or []}
     ).encode("utf-8")
@@ -78,14 +78,19 @@ def call_crawler(
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with urllib.request.urlopen(request, timeout=45) as response:
             data = json.loads(response.read().decode("utf-8"))
         routes = data.get("discovered_routes") or data.get("routes") or _fallback_routes(target_url)
         crawler_bugs = data.get("bugs") if isinstance(data.get("bugs"), list) else []
         evidence = f"Crawler response received from {CRAWLER_URL}."
-        return [str(r) for r in routes], crawler_bugs, evidence
+        return [str(r) for r in routes], crawler_bugs, evidence, True
     except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, ValueError, OSError) as exc:
-        return _fallback_routes(target_url), [], f"Crawler unavailable ({exc}); using local mock surface map."
+        return (
+            _fallback_routes(target_url),
+            [],
+            f"[crawler offline] Crawler unreachable ({exc}); using local mock surface map.",
+            False,
+        )
 
 
 def fuzz_routes(routes: List[str]) -> List[Dict[str, Any]]:
@@ -103,6 +108,8 @@ def fuzz_routes(routes: List[str]) -> List[Dict[str, Any]]:
 
 
 def score_after_qa(current_score: int, bugs: List[Dict[str, Any]]) -> int:
+    if not bugs:
+        return max(85, min(100, int(current_score) + 45))
     penalties = {"critical": 12, "high": 8, "medium": 4}
     deduction = sum(penalties.get(b.get("severity", "medium"), 4) for b in bugs)
     return max(0, min(100, int(current_score) + 30 - deduction))

@@ -1,6 +1,7 @@
 ﻿import asyncio
 import os
 import re
+import time
 from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Set, Tuple
@@ -112,8 +113,8 @@ async def crawl_site(target_url: str, risk_checklist: List[Any]) -> Dict[str, An
     visited: Set[str] = set()
     queue: deque[str] = deque([target_url])
     bugs = BugCollector()
-    max_pages = 12
-    max_depth_pages = max_pages
+    max_pages = 3
+    deadline = time.monotonic() + 15.0
 
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
@@ -157,7 +158,7 @@ async def crawl_site(target_url: str, risk_checklist: List[Any]) -> Dict[str, An
         page.on("requestfailed", on_request_failed)
         page.on("response", on_response)
 
-        while queue and len(visited) < max_pages:
+        while queue and len(visited) < max_pages and time.monotonic() < deadline:
             url = queue.popleft()
             if url in visited:
                 continue
@@ -182,8 +183,8 @@ async def crawl_site(target_url: str, risk_checklist: List[Any]) -> Dict[str, An
 
             nav_error = None
             try:
-                resp = await page.goto(url, wait_until="networkidle", timeout=20000)
-                await page.wait_for_timeout(500)
+                resp = await page.goto(url, wait_until="domcontentloaded", timeout=15000)
+                await page.wait_for_timeout(300)
                 status = resp.status if resp else None
                 if status and status >= 400:
                     bugs.add(
@@ -206,9 +207,12 @@ async def crawl_site(target_url: str, risk_checklist: List[Any]) -> Dict[str, An
                 )
 
             try:
-                await page.screenshot(path=screenshot_abs, full_page=True)
+                await page.screenshot(path=screenshot_abs, full_page=True, timeout=5000)
             except Exception:
-                screenshot_rel = f"/screenshots/{screenshot_name}"
+                try:
+                    await page.screenshot(path=screenshot_abs, full_page=False, timeout=5000)
+                except Exception:
+                    screenshot_rel = f"/screenshots/{screenshot_name}"
 
             try:
                 links, forms = await _extract_links_and_forms(page, origin)

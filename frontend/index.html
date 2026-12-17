@@ -13,6 +13,13 @@
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23dc2626'/%3E%3Ctext x='16' y='23' font-family='Arial,sans-serif' font-weight='700' font-size='20' text-anchor='middle' fill='%23fff'%3ER%3C/text%3E%3C/svg%3E"
     />
     <title>RedRoom AI — Adversarial War Room</title>
+    <script>
+      try {
+        if (localStorage.getItem('redroom_theme') === 'dark') {
+          document.documentElement.classList.add('dark')
+        }
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
